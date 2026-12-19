@@ -10,6 +10,7 @@ const GROUPS = [
   { id: "ram", name: "Memória RAM", sub: "Corsair Vengeance RGB Pro SL" },
   { id: "gabinete", name: "Gabinete", sub: "Fans e watercooler" },
   { id: "gpu", name: "Placa de vídeo", sub: "Palit RTX 5070 Ti" },
+  { id: "teclado", name: "Teclado", sub: "Teclado USB" },
 ];
 
 // Efeitos (id igual ao do backend em effects.rs). usesColor: o efeito usa a cor escolhida.

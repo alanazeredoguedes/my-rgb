@@ -99,9 +99,10 @@ main { padding: 14px 14px 24px; display: flex; flex-direction: column; gap: 12px
   transition: background 0.08s, box-shadow 0.08s;
 }
 
-.swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+.swatches { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
 .swatch {
   aspect-ratio: 1;
+  min-width: 0;
   border-radius: 8px;
   border: 2px solid transparent;
   cursor: pointer;

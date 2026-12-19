@@ -28,25 +28,33 @@ fn openrgb_path() -> Result<PathBuf, String> {
 
 /// So o que este PC usa: menos threads no OpenRGB, deteccao mais rapida e nenhum
 /// "cutucao" em barramentos I2C de dispositivos que nao existem aqui.
-const DETECTORS: [&str; 3] = ["Corsair DRAM", "Corsair Vengeance RGB DRAM", "MSI Mystic Light MS_7C56"];
+/// O teclado (chip SONiX, USB 05ac:024f) responde ao driver do "Valkyrie VK99". O do
+/// "Keychron Gaming Keyboard 1" tambem o reconhece, mas nao tem modo Direct: fica de fora.
+const DETECTORS: [&str; 4] =
+    ["Corsair DRAM", "Corsair Vengeance RGB DRAM", "MSI Mystic Light MS_7C56", "Valkyrie VK99"];
 
 /// Configuracao propria do OpenRGB para o MyRGB (~/.config/myrgb/openrgb), criada a
 /// partir da do OpenRGB normal: copia os tamanhos das zonas e liga so os DETECTORS.
 /// A configuracao do OpenRGB normal nao e alterada.
 fn openrgb_config() -> Option<PathBuf> {
     let dir = home().join(".config/myrgb/openrgb");
-    if dir.join("OpenRGB.json").exists() {
-        return Some(dir);
-    }
     let src = home().join(".config/OpenRGB");
+    let exists = dir.join("OpenRGB.json").exists();
+    let from = if exists { &dir } else { &src };
     let mut settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(src.join("OpenRGB.json")).ok()?).ok()?;
+        serde_json::from_str(&std::fs::read_to_string(from.join("OpenRGB.json")).ok()?).ok()?;
+    let before = settings.clone();
     let detectors = settings.pointer_mut("/Detectors/detectors")?.as_object_mut()?;
     for (name, on) in detectors.iter_mut() {
         *on = serde_json::Value::Bool(DETECTORS.contains(&name.as_str()));
     }
+    if exists && settings == before {
+        return Some(dir); // ja esta com os DETECTORS atuais
+    }
     std::fs::create_dir_all(&dir).ok()?;
-    let _ = std::fs::copy(src.join("Configuration.json"), dir.join("Configuration.json"));
+    if !exists {
+        let _ = std::fs::copy(src.join("Configuration.json"), dir.join("Configuration.json"));
+    }
     std::fs::write(dir.join("OpenRGB.json"), serde_json::to_string_pretty(&settings).ok()?).ok()?;
     Some(dir)
 }
@@ -107,7 +115,9 @@ pub fn stop_server(mut child: Child) {
 
 /// Espera o servidor terminar a deteccao. A RAM (I2C) aparece em ~1 s e a placa
 /// MSI (USB) so em ~4,5 s, entao "contagem parada por alguns segundos" nao basta:
-/// fica pronto quando os 3 grupos aparecem, ou apos 8 s sem mudar a contagem.
+/// fica pronto quando os grupos internos aparecem, ou apos 8 s sem mudar a contagem.
+/// O teclado pode estar desconectado, entao nao segura o inicio: se aparecer depois,
+/// o servico o inclui na checagem periodica.
 pub fn wait_ready() -> Result<(Client, Vec<Controller>), String> {
     let start = Instant::now();
     let mut client: Option<Client> = None;
@@ -138,7 +148,7 @@ pub fn wait_ready() -> Result<(Client, Vec<Controller>), String> {
         if stable >= 1 {
             let ctrls = c.controllers().map_err(|e| e.to_string())?;
             let t = targets(&ctrls);
-            let complete = GROUPS.iter().all(|g| t.iter().any(|x| x.3 == *g));
+            let complete = GROUPS.iter().filter(|g| **g != "teclado").all(|g| t.iter().any(|x| x.3 == *g));
             if complete || stable >= 16 {
                 return Ok((c, ctrls));
             }
@@ -148,10 +158,19 @@ pub fn wait_ready() -> Result<(Client, Vec<Controller>), String> {
     }
 }
 
+/// O teclado so mostra a cor do PC enquanto a recebe: sem reenvio, volta em instantes
+/// ao efeito gravado nele. Com reenvio a cada 1 s a cor fica firme (testado).
+pub fn is_keyboard(ctrl: &Controller) -> bool {
+    ctrl.name.contains("Valkyrie")
+}
+
 /// Qual grupo do MyRGB cada zona representa (mapeado para este PC).
 pub fn group_of(ctrl: &Controller, zone: &str) -> Option<&'static str> {
     if zone.contains("DRAM") {
         return Some("ram");
+    }
+    if is_keyboard(ctrl) {
+        return Some("teclado");
     }
     if ctrl.name.contains("MSI") {
         return match zone {

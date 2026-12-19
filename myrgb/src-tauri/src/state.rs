@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const GROUPS: [&str; 3] = ["ram", "gabinete", "gpu"];
+pub const GROUPS: [&str; 4] = ["ram", "gabinete", "gpu", "teclado"];
 
 fn def_effect() -> String {
     "static".into()
@@ -30,12 +30,20 @@ pub struct Group {
     pub follow_global: bool,
 }
 
+impl Default for Group {
+    fn default() -> Self {
+        Group { light: Light::default(), follow_global: true }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct State {
     pub global: Light,
     pub ram: Group,
     pub gabinete: Group,
     pub gpu: Group,
+    #[serde(default)] // configuracoes salvas antes do teclado existir
+    pub teclado: Group,
 }
 
 impl Default for Light {
@@ -46,8 +54,8 @@ impl Default for Light {
 
 impl Default for State {
     fn default() -> Self {
-        let g = || Group { light: Light::default(), follow_global: true };
-        State { global: Light::default(), ram: g(), gabinete: g(), gpu: g() }
+        let g = Group::default;
+        State { global: Light::default(), ram: g(), gabinete: g(), gpu: g(), teclado: g() }
     }
 }
 
@@ -80,6 +88,7 @@ impl State {
         let g = match name {
             "ram" => &self.ram,
             "gpu" => &self.gpu,
+            "teclado" => &self.teclado,
             _ => &self.gabinete,
         };
         if g.follow_global {

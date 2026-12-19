@@ -8,11 +8,11 @@ No Windows eram três programas diferentes (MSI Mystic Light para a placa-mãe e
 
 ## Recursos
 
-- **Global e por grupo:** um bloco "Tudo" que vale para o PC inteiro, e cartões para Memória RAM, Gabinete (fans e watercooler) e Placa de vídeo, cada um com a chave "Seguir global".
-- **Efeitos sincronizados:** Fixo, Respirar, Onda de cor, Giro, Piscar, Arco-íris e Onda arco-íris. Todos usam o mesmo relógio, então RAM, GPU e fans andam juntos, mesmo com efeitos diferentes em cada grupo.
+- **Global e por grupo:** um bloco "Tudo" que vale para o PC inteiro, e cartões para Memória RAM, Gabinete (fans e watercooler), Placa de vídeo e Teclado, cada um com a chave "Seguir global".
+- **Efeitos sincronizados:** Fixo, Respirar, Onda de cor, Giro, Piscar, Arco-íris e Onda arco-íris. Todos usam o mesmo relógio, então RAM, GPU, fans e teclado andam juntos, mesmo com efeitos diferentes em cada grupo.
 - **Cor, saturação, brilho e velocidade**, com prévia animada do efeito.
 - **Inicia com o sistema:** um serviço em segundo plano aplica a última configuração no login, sem abrir janela.
-- **Leve:** binário de ~4,5 MB. Com cor fixa o serviço fica parado (0% de CPU); com efeito, ~0,3%. O OpenRGB por trás usa ~30 MB e ~2% de um núcleo.
+- **Leve:** binário de ~4,5 MB. Com cor fixa o serviço fica parado (0% de CPU); com efeito, ~0,4%. O OpenRGB por trás usa ~30 MB e ~3% de um núcleo.
 - **Abre na hora e sem piscar os LEDs:** a janela só conversa com o serviço, que já está com o hardware pronto.
 - **Janela de tamanho fixo que reabre onde foi fechada:** a posição fica salva em `~/.config/myrgb/window.json`; o conteúdo rola quando um cartão é aberto.
 
@@ -25,11 +25,11 @@ No Windows eram três programas diferentes (MSI Mystic Light para a placa-mãe e
         │  protocolo SDK do OpenRGB, 127.0.0.1:6742
  OpenRGB --server (sem interface)           fala com o hardware
         │  USB HID / SMBus (I2C)
- RAM Corsair · placa MSI (fans, cooler, cabo 24 pinos, GPU via ARGB)
+ RAM Corsair · placa MSI (fans, cooler, cabo 24 pinos, GPU via ARGB) · teclado USB
 ```
 
 - **[OpenRGB](https://openrgb.org)** faz a parte difícil: detectar e conversar com cada dispositivo. O MyRGB usa só o servidor dele, sem a interface gráfica.
-- **`myrgb --daemon`** mantém o OpenRGB aberto, guarda o estado em `~/.config/myrgb/state.json`, desenha os efeitos por software e aplica as correções específicas do hardware (veja abaixo). Com cor fixa, envia uma vez e dorme até a próxima mudança.
+- **`myrgb --daemon`** mantém o OpenRGB aberto, guarda o estado em `~/.config/myrgb/state.json`, desenha os efeitos por software e aplica as correções específicas do hardware (veja abaixo). Com cor fixa, envia uma vez e dorme até a próxima mudança (só o teclado recebe a cor de novo a cada 1 s).
 - **A janela** é um app [Tauri 2](https://tauri.app) com HTML, CSS e JS puros (sem framework e sem etapa de build no frontend). Se o serviço não estiver rodando, ela mesma o inicia.
 - O MyRGB dá ao OpenRGB uma configuração própria (`~/.config/myrgb/openrgb`) com só os detectores deste PC ligados: detecção mais rápida, menos threads e nenhum acesso a barramentos de dispositivos que não existem aqui. A configuração do OpenRGB normal não é alterada.
 
@@ -116,16 +116,17 @@ A interface, os efeitos e o protocolo são genéricos. O que é específico dest
 
 | O quê | Onde | Neste PC |
 |---|---|---|
-| Detectores do OpenRGB usados | `DETECTORS` | `Corsair DRAM`, `Corsair Vengeance RGB DRAM`, `MSI Mystic Light MS_7C56` |
-| Zona → grupo da interface | `group_of()` | zonas `DRAM` → RAM; `JRAINBOW1` → GPU; `JRAINBOW2`, `JRGB1`, `ONBOARD` → Gabinete |
+| Detectores do OpenRGB usados | `DETECTORS` | `Corsair DRAM`, `Corsair Vengeance RGB DRAM`, `MSI Mystic Light MS_7C56`, `Valkyrie VK99` |
+| Zona → grupo da interface | `group_of()` | zonas `DRAM` → RAM; `JRAINBOW1` → GPU; `JRAINBOW2`, `JRGB1`, `ONBOARD` → Gabinete; dispositivo `Valkyrie` → Teclado |
 | Quantidade real de LEDs | `ZONE_SIZES` | `JRAINBOW1` = 36 (GPU), `JRAINBOW2` = 12 |
 | Correção de sinal do hub | `needs_hub_fix()` / `hub_fix()` | só no `JRAINBOW2` |
+| Reenvio da cor ao teclado | `is_keyboard()` (e `KEEPALIVE` em `daemon.rs`) | a cada 1 s |
 | Correção de cor da GPU | `is_gpu_zone()` / `gpu_fix()` | só no `JRAINBOW1` |
 
 Passo a passo:
 
 1. **Descubra seus dispositivos e zonas:** com o serviço parado (`systemctl --user stop myrgb`), rode `./openrgb/OpenRGB_1.1_x86_64.AppImage --server` e, em outro terminal, `node poc/sdk-test.mjs`.
-2. **Ajuste `DETECTORS`** com os nomes dos detectores dos seus dispositivos (estão em `~/.config/OpenRGB/OpenRGB.json`, em `Detectors`) e apague `~/.config/myrgb/openrgb` para a configuração ser recriada.
+2. **Ajuste `DETECTORS`** com os nomes dos detectores dos seus dispositivos (estão em `~/.config/OpenRGB/OpenRGB.json`, em `Detectors`) (a configuração em `~/.config/myrgb/openrgb` é atualizada quando o serviço inicia).
 3. **Mapeie as zonas em `group_of()`.** Se não souber o que está em cada conector, pinte cada zona de uma cor (`poc/zone-test.mjs`; ajuste os tamanhos em `sizes` no script) e veja onde a cor aparece.
 4. **Meça os LEDs:** pinte blocos de cores (ex.: 12 vermelhos, 12 verdes...) e veja até onde cada aparelho acende. Coloque o resultado em `ZONE_SIZES`. Com o tamanho certo, cada efeito ocupa o aparelho inteiro.
 5. Se precisar, mude os nomes e as descrições dos cartões em `GROUPS`, no `myrgb/ui/app.js`.
@@ -140,6 +141,8 @@ Estes problemas apareceram durante o desenvolvimento e estão corrigidos (ou doc
 - **O hub manda o mesmo sinal para todas as portas.** Fans, cooler e cabo usam os mesmos primeiros endereços; a zona tem o tamanho do maior aparelho (o cabo, com 12).
 - **O cabo de 24 pinos (Rise Mode RM-SL-FW-ARGB) é de fibra óptica.** Cada endereço acende uma linha inteira, da placa-mãe até a fonte. Por isso, nele, os efeitos só andam "de lado"; um efeito ao longo do comprimento exigiria um cabo com LEDs em matriz (ex.: Lian Li Strimer).
 - **A GPU (Palit RTX 5070 Ti) está ligada no `JRAINBOW1` da placa-mãe** pelo cabo ARGB sync; o OpenRGB não a vê direto. A faixa de luz dela não mistura bem os três pontinhos de cada LED: cores puras ficam iguais de qualquer ângulo, mas misturas (como o branco) mudam com o ângulo. Isso é físico. Uma correção gama só na mistura deixa cores quase puras mais fiéis.
+- **O teclado só mostra a cor do PC enquanto a recebe.** Sem reenvio, volta em instantes ao efeito gravado nele; reenviando a cada 1 s, a cor fica firme. As ondas usam a coluna de cada tecla, da esquerda para a direita.
+- **O mesmo teclado aparece duas vezes no OpenRGB.** O código USB `05ac:024f` é usado por vários fabricantes, e dois drivers o reconhecem. O do `Valkyrie VK99` tem modo Direct e funciona; o do `Keychron Gaming Keyboard 1` fica desligado.
 - **Mais de 60 LEDs por zona no modo Direct apaga a placa MSI inteira**, provavelmente por limite do pacote USB.
 - **WebKitGTK com driver NVIDIA** pode congelar a janela; o MyRGB desliga o renderizador DMA-BUF (`WEBKIT_DISABLE_DMABUF_RENDERER=1`).
 - **No Wayland, o app não pode escolher a posição da própria janela.** Para reabrir onde foi fechada, a janela roda pelo XWayland (`GDK_BACKEND=x11`).
@@ -150,4 +153,5 @@ Estes problemas apareceram durante o desenvolvimento e estão corrigidos (ou doc
 - Memória: 2x Corsair Vengeance RGB Pro SL DDR4 (SMBus)
 - Placa de vídeo: Palit RTX 5070 Ti (ARGB pelo `JRAINBOW1`)
 - Gabinete: hub ARGB no `JRAINBOW2` com fans, watercooler da CPU e o cabo Rise Mode RM-SL-FW-ARGB
+- Teclado: USB com chip SONiX (`05ac:024f`), 102 LEDs
 - Sistema: Ubuntu 24.04, kernel 7.0, GNOME no Wayland

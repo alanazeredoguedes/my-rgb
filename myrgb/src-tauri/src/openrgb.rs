@@ -20,6 +20,19 @@ const RGBCONTROLLER_SETCUSTOMMODE: u32 = 1100;
 pub struct Zone {
     pub name: String,
     pub leds: u32,
+    /// Posicao horizontal (0 a 1) de cada LED, quando a zona tem mapa (teclado).
+    pub columns: Option<Vec<f32>>,
+}
+
+impl Zone {
+    /// Onde o LED fica no efeito: a coluna da tecla ou, sem mapa, a ordem na fila.
+    pub fn pos(&self, i: usize) -> f32 {
+        match self.columns.as_ref().and_then(|c| c.get(i)) {
+            Some(p) => *p,
+            None if self.leds > 1 => i as f32 / self.leds as f32,
+            None => 0.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -200,7 +213,22 @@ fn parse_controller(d: &[u8], proto: u32) -> io::Result<Controller> {
         r.skip(8)?; // leds min/max
         let leds = r.u32()?;
         let matrix_len = r.u16()? as usize;
-        r.skip(matrix_len)?;
+        let columns = if matrix_len >= 8 {
+            let end = r.o + matrix_len;
+            let (h, w) = (r.u32()?, r.u32()?);
+            let mut cols = vec![0.0; leds as usize];
+            for cell in 0..(matrix_len - 8) / 4 {
+                let led = r.u32()? as usize; // 0xFFFFFFFF = sem tecla
+                if h > 0 && w > 0 && led < cols.len() {
+                    cols[led] = (cell as u32 % w) as f32 / w as f32;
+                }
+            }
+            r.o = end;
+            Some(cols)
+        } else {
+            r.skip(matrix_len)?;
+            None
+        };
         if proto >= 4 {
             let segs = r.u16()?;
             for _ in 0..segs {
@@ -211,7 +239,7 @@ fn parse_controller(d: &[u8], proto: u32) -> io::Result<Controller> {
         if proto >= 5 {
             r.skip(4)?; // flags da zona
         }
-        zones.push(Zone { name: zname, leds });
+        zones.push(Zone { name: zname, leds, columns });
     }
     Ok(Controller { name, zones })
 }

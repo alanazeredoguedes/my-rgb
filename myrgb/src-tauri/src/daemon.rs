@@ -19,6 +19,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_millis(40);
+/// Reenvio da cor ao teclado (um pouco menos que a espera de 1 s do laco parado).
+const KEEPALIVE: Duration = Duration::from_millis(900);
+
+/// Ultimo quadro enviado a cada dispositivo, e quando.
+type Sent = Vec<Option<(Vec<[u8; 3]>, Instant)>>;
 
 pub fn socket_path() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -86,26 +91,26 @@ fn handle_client(stream: UnixStream, shared: Sync) {
     }
 }
 
-/// Monta e envia um quadro. So envia o dispositivo se as cores mudaram.
+/// Monta e envia um quadro. So envia o dispositivo se as cores mudaram (ou, no
+/// teclado, se passou o tempo de reenvio).
 fn render(
     client: &mut Client,
     ctrls: &[Controller],
     state: &State,
     t: f32,
-    last: &mut Vec<Option<Vec<[u8; 3]>>>,
+    last: &mut Sent,
 ) -> std::io::Result<()> {
     last.resize(ctrls.len(), None);
     for (dev, ctrl) in ctrls.iter().enumerate() {
         let groups: Vec<_> = ctrl.zones.iter().map(|z| group_of(ctrl, &z.name)).collect();
         if groups.iter().all(Option::is_none) {
-            continue; // teclados etc.
+            continue;
         }
         let mut colors = Vec::new();
         for (zone, g) in ctrl.zones.iter().zip(&groups) {
             let n = zone.leds as usize;
             for i in 0..n {
-                let pos = if n > 1 { i as f32 / n as f32 } else { 0.0 };
-                let mut c = g.map(|g| effects::render(state.light(g), t, pos)).unwrap_or([0, 0, 0]);
+                let mut c = g.map(|g| effects::render(state.light(g), t, zone.pos(i))).unwrap_or([0, 0, 0]);
                 if needs_hub_fix(ctrl, &zone.name) {
                     c = hub_fix(c);
                 }
@@ -115,9 +120,12 @@ fn render(
                 colors.push(c);
             }
         }
-        if last[dev].as_ref() != Some(&colors) {
+        let fresh = last[dev]
+            .as_ref()
+            .is_some_and(|(c, at)| *c == colors && !(is_keyboard(ctrl) && at.elapsed() >= KEEPALIVE));
+        if !fresh {
             client.update_leds(dev as u32, &colors)?;
-            last[dev] = Some(colors);
+            last[dev] = Some((colors, Instant::now()));
         }
     }
     Ok(())
@@ -170,7 +178,7 @@ pub fn run() -> Result<(), String> {
 
     let clock = Instant::now();
     let mut last_version = u64::MAX;
-    let mut last_sent: Vec<Option<Vec<[u8; 3]>>> = Vec::new();
+    let mut last_sent: Sent = Vec::new();
     let mut last_check = Instant::now();
 
     loop {
@@ -198,7 +206,8 @@ pub fn run() -> Result<(), String> {
         }
 
         let animated = state.animated();
-        if animated || version != last_version {
+        let keyboard = hw.ctrls.iter().any(is_keyboard);
+        if animated || keyboard || version != last_version {
             let t = clock.elapsed().as_secs_f32();
             if let Err(e) = render(&mut hw.client, &hw.ctrls, &state, t, &mut last_sent) {
                 eprintln!("MyRGB: conexao com o OpenRGB perdida ({e}); reconectando");
