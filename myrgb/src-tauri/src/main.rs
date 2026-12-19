@@ -18,6 +18,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+use tauri::Manager;
 
 /// Conexao da janela com o servico.
 struct Ipc {
@@ -169,9 +170,66 @@ fn main() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
 
+    // No Wayland o app nao pode escolher nem ler a posicao da propria janela.
+    // Pelo XWayland (X11) pode: e o que permite reabrir onde foi fechada.
+    if std::env::var_os("GDK_BACKEND").is_none() {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
+
     tauri::Builder::default()
         .manage(AppCtx(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![connect, update])
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                restore_position(&win);
+                let _ = win.show();
+            }
+            Ok(())
+        })
+        .on_window_event(|win, event| {
+            if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::CloseRequested { .. } = event {
+                save_position(win);
+            }
+        })
         .run(tauri::generate_context!())
         .expect("falha ao iniciar o MyRGB");
+}
+
+/* ---------- posicao da janela (~/.config/myrgb/window.json) ---------- */
+
+fn window_file() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config"));
+    base.join("myrgb").join("window.json")
+}
+
+fn save_position(win: &tauri::Window) {
+    if let Ok(p) = win.outer_position() {
+        let path = window_file();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, json!({ "x": p.x, "y": p.y }).to_string());
+    }
+}
+
+/// Volta para a posicao salva, se ela ainda cair dentro de algum monitor
+/// (senao fica centralizada, como no tauri.conf.json).
+fn restore_position(win: &tauri::WebviewWindow) {
+    let Some((x, y)) = std::fs::read_to_string(window_file())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| Some((v["x"].as_i64()? as i32, v["y"].as_i64()? as i32)))
+    else {
+        return;
+    };
+    let visible = win.available_monitors().unwrap_or_default().iter().any(|m| {
+        let (p, s) = (m.position(), m.size());
+        // ao menos o canto de cima (barra de titulo) precisa estar numa tela
+        x + 100 >= p.x && x + 100 < p.x + s.width as i32 && y >= p.y && y + 40 < p.y + s.height as i32
+    });
+    if visible {
+        let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    }
 }

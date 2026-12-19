@@ -247,3 +247,10 @@ button:hover { border-color: #3a4256; background: #20253200; background: #202533
 @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.05; } }
 @keyframes hue { to { filter: hue-rotate(360deg); } }
 @keyframes slide { from { background-position: 0% 0; } to { background-position: -200% 0; } }
+
+/* Janela de tamanho fixo: o conteudo rola, com barra discreta no tema escuro */
+html { overflow-y: auto; scrollbar-gutter: stable; }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: #2a3040; border-radius: 99px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: #3a4256; }

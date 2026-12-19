@@ -14,6 +14,7 @@ No Windows eram três programas diferentes (MSI Mystic Light para a placa-mãe e
 - **Inicia com o sistema:** um serviço em segundo plano aplica a última configuração no login, sem abrir janela.
 - **Leve:** binário de ~4,5 MB. Com cor fixa o serviço fica parado (0% de CPU); com efeito, ~0,3%. O OpenRGB por trás usa ~30 MB e ~2% de um núcleo.
 - **Abre na hora e sem piscar os LEDs:** a janela só conversa com o serviço, que já está com o hardware pronto.
+- **Janela de tamanho fixo que reabre onde foi fechada:** a posição fica salva em `~/.config/myrgb/window.json`; o conteúdo rola quando um cartão é aberto.
 
 ## Como funciona
 
@@ -141,6 +142,7 @@ Estes problemas apareceram durante o desenvolvimento e estão corrigidos (ou doc
 - **A GPU (Palit RTX 5070 Ti) está ligada no `JRAINBOW1` da placa-mãe** pelo cabo ARGB sync; o OpenRGB não a vê direto. A faixa de luz dela não mistura bem os três pontinhos de cada LED: cores puras ficam iguais de qualquer ângulo, mas misturas (como o branco) mudam com o ângulo. Isso é físico. Uma correção gama só na mistura deixa cores quase puras mais fiéis.
 - **Mais de 60 LEDs por zona no modo Direct apaga a placa MSI inteira**, provavelmente por limite do pacote USB.
 - **WebKitGTK com driver NVIDIA** pode congelar a janela; o MyRGB desliga o renderizador DMA-BUF (`WEBKIT_DISABLE_DMABUF_RENDERER=1`).
+- **No Wayland, o app não pode escolher a posição da própria janela.** Para reabrir onde foi fechada, a janela roda pelo XWayland (`GDK_BACKEND=x11`).
 
 ## Hardware de referência
 
