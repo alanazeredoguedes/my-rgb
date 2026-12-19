@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyRGB</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="ring"></span>
+      <h1>MyRGB</h1>
+    </div>
+    <span id="status" class="status">conectando</span>
+  </header>
+
+  <main id="app" hidden>
+    <section class="card global">
+      <div class="card-head">
+        <div>
+          <h2>Tudo</h2>
+          <p class="sub">Muda todos os grupos que seguem o global</p>
+        </div>
+      </div>
+      <div id="global-editor"></div>
+      <div class="presets">
+        <button data-preset="branco">Tudo branco</button>
+        <button data-preset="quente">Branco quente</button>
+        <button data-preset="apagar">Apagar tudo</button>
+      </div>
+    </section>
+
+    <div id="groups"></div>
+  </main>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <p id="loading-text">Conectando ao serviço do MyRGB…</p>
+    <button id="retry" hidden>Tentar de novo</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

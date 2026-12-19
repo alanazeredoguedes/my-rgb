@@ -1,0 +1,7 @@
+# ~/.local/bin/cc nesta maquina e o lancador do container, nao o compilador C.
+[target.x86_64-unknown-linux-gnu]
+linker = "gcc"
+
+[env]
+CC = "gcc"
+CXX = "g++"

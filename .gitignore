@@ -1,0 +1,7 @@
+# Compilacao do Rust/Tauri
+myrgb/src-tauri/target/
+myrgb/src-tauri/gen/
+
+# OpenRGB e binario de terceiros: baixe seguindo o README
+openrgb/
+*.AppImage
